@@ -7,8 +7,8 @@ This document explains the network architecture of **StoryDeck Core**, cross-VLA
 ## 🌐 1. Network Topology & Cross-VLAN Architecture
 
 In a structured homelab or family smart home, devices often reside in segmented VLANs for security:
-- **Trusted LAN (Server / Admin VLAN):** Home servers, Audiobookshelf, StoryDeck Core (`:5055`), and parents' mobile phones.
-- **IoT / Kids VLAN:** Physical Yoto Players, ESP32 StoryDeck Touch displays, and smart speakers.
+- **Trusted LAN (Server / Admin VLAN):** Home servers, Audiobookshelf, StoryDeck Core (`:5055`), and admins' mobile phones.
+- **IoT / Listeners VLAN:** Physical Yoto Players, ESP32 StoryDeck Touch displays, and smart speakers.
 - **Guest / Roaming Network:** Visiting mobile devices and travel hotspots.
 
 ```mermaid
@@ -18,7 +18,7 @@ flowchart TD
         ABS["Audiobookshelf<br/>(&lt;abs-server-ip&gt;:13378)"]
     end
 
-    subgraph IoTVLAN["IoT &amp; Kids Network (&lt;iot-vlan-cidr&gt;)"]
+    subgraph IoTVLAN["IoT &amp; Listener Network (&lt;iot-vlan-cidr&gt;)"]
         TouchDevice["StoryDeck Touch<br/>(ESP32-S3 Display)"]
         YotoPlayer["Physical Yoto Player<br/>(Home Wi-Fi)"]
     end
@@ -42,8 +42,8 @@ flowchart TD
 ## ✈️ 2. Subnet Proximity & Travel Safety Engine
 
 ### The Problem: Ghost Sleep Timers & Remote Interruptions
-When children travel away from home (in the car on a cellular hotspot or in a hotel room on travel Wi-Fi), the physical Yoto player remains connected to the cloud via MQTT.
-If a bedtime automation or sleep timer triggers at home while the child is traveling in a different time zone, the player might unexpectedly stop playing or change volume, causing frustration!
+When listener travel away from home (in the car on a cellular hotspot or in a hotel room on travel Wi-Fi), the physical Yoto player remains connected to the cloud via MQTT.
+If a bedtime automation or sleep timer triggers at home while the listener is traveling in a different time zone, the player might unexpectedly stop playing or change volume, causing frustration!
 
 ### The Solution: Multi-Tiered Proximity Detection
 StoryDeck Core actively assesses the network proximity of every configured player:

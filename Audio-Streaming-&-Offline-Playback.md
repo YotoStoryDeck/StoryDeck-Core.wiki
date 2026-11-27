@@ -17,7 +17,7 @@ Physical Yoto Players cannot natively decode M4B, OPUS, FLAC, or OGG files and s
    - **Pause/Resume Without `Range` Header:** When a Yoto Player is paused, it hangs up its HTTP connection and later reconnects at byte `0` without a `Range` header. `resolve_track_request()` detects the active session on that slot/track and resumes from `pause_pos - pause_rewind` (`2s` rewind for pauses `< 30s`; `15s` rewind for pauses `>= 30s`).
    - **Fresh Tap on Active Chapter:** On a fresh card tap, if the listener's saved Audiobookshelf (or `own_place` local) position (`currentTime - 15s`) falls inside the requested track, the stream starts directly from that offset (`override_start_sec`).
    - **Fresh Tap on Wrong Chapter (Silence + MQTT Auto-Jump):** If the Yoto Player asks for Track 1 (or a remembered older track) while the listener's saved ABS position is in another chapter (e.g., Chapter 8), `/s/audio/<slot_id>/<track_idx>` serves `2.5s` of uncached silent MP3 (`generate_silence()`, `Cache-Control: no-store`) and dispatches an asynchronous MQTT `play(device_id, card_id, track=8)` command (`trigger_mqtt_track_jump()`) so the player automatically switches to the right chapter and resumes.
-   - **Explicit Chapter Selection (`mark_exact_next`):** Starting a specific chapter `> 1` from the Parent Portal or Tablet Kiosk calls `mark_exact_next(slot_id)` so the chosen chapter starts cleanly at its beginning without rewinding or auto-jumping back to the old position.
+   - **Explicit Chapter Selection (`mark_exact_next`):** Starting a specific chapter `> 1` from the Web Portal or Tablet Kiosk calls `mark_exact_next(slot_id)` so the chosen chapter starts cleanly at its beginning without rewinding or auto-jumping back to the old position.
 4. **99-Track Sliding Window (`window_start`, step `90`) & Multi-Book Series Chaining (`core/bridge/chapters.py`, `core/bridge/series.py`):**
    - Books with more than 99 chapters automatically expose a 99-track sliding window (`window_start(index, total)` moving in steps of `90` with a 9-track overlap) centered on the listener's current progress.
    - Cards assigned with `group_kind: "series"` (`📚 Follow entire series in order on this card`) chain subsequent books in the series up to 99 tracks (`make_layout()`) and automatically mark completed books finished and advance `slot.abs_item_id` when playback crosses into the next book.
@@ -55,11 +55,11 @@ flowchart LR
 
 When Yoto Cloud OAuth credentials are configured:
 - **`YotoMqttBridge` (`core/bridge/mqtt_client.py`):** Maintains persistent Yoto Cloud MQTT subscriptions (`yoto_api.mqtt.client.YotoMqttClient`, imported lazily when active) for real-time `EventPatch` (`cardId`, `position`, `trackLength`, `playbackStatus`, `chapterKey`, `trackKey`), `StatusPatch` (battery %, charging, day/night mode, `volume_max`), and `PresenceEvent` updates. Inspect live health via `GET /api/bridge/mqtt/status`.
-- **`PlaybackManager` (`core/bridge/playback.py`):** Tracks active `/s/audio/<slot_id>/<track_idx>` byte-range sessions per player, converts elapsed bytes into exact book seconds, and periodically syncs `currentTime` and `timeListened` back to the assigned child's (or personal adult `use_user_abs`) Audiobookshelf user account during playback and on stream close.
+- **`PlaybackManager` (`core/bridge/playback.py`):** Tracks active `/s/audio/<slot_id>/<track_idx>` byte-range sessions per player, converts elapsed bytes into exact book seconds, and periodically syncs `currentTime` and `timeListened` back to the assigned listener's (or personal adult `use_user_abs`) Audiobookshelf user account during playback and on stream close.
 - **Offline Card MQTT Position Sync & Auto-Jump (`OfflineTranscodeManager.on_mqtt_event()`):** When a Yoto Player plays an offline card (`yoto:#<sha256>`), `PlaybackManager.on_mqtt_event()` forwards the telemetry to `OfflineTranscodeManager.on_mqtt_event()`, which maps `(track_idx, position * speed)` back to exact book timestamps, writes progress to Audiobookshelf (or `own_place` local store) every 15 seconds and on pause/stop, guards against overwriting newer phone progress (`lastUpdate`), marks earlier books finished when crossing book boundaries on multi-book offline cards, and auto-jumps whole-book offline copies from Track 1 to the listener's saved ABS resume track/offset on first play.
 
 > [!NOTE]
-> **Own-Place Cards (`bridge_slots.own_place` & `bridge_slots.local_progress`):** Enabling **Keep Own Place** (`📍 Own Place`) on a card in the Parent Portal isolates that card's listening progress inside SQLite (`bridge_slots.local_progress` JSON map `{item_id: {currentTime, duration, progress, isFinished, lastUpdate}}`) across both streaming and offline modes without modifying the household's shared Audiobookshelf progress.
+> **Keep Own Place (`📍 Own Place`):** Enabling **Keep Own Place** on a card in the Web Portal stores that card's listening progress exclusively inside StoryDeck (for both streaming and offline playback) and **does not update Audiobookshelf at all**—even if the Listener Profile has its own linked Audiobookshelf account. Leave **Keep Own Place** turned **off** (default) if you want progress to sync to the profile's linked Audiobookshelf account; turn it **on** when you want an independent bookmark (for example, re-listening to a favorite book without changing your Audiobookshelf progress, or sharing one Audiobookshelf account across multiple listeners).
 
 ---
 
@@ -107,15 +107,15 @@ flowchart TD
 
 ### 4.1 Dual-Layer Storage & Deduplication Mechanics
 * **Zero Audio Duplication (Content-Addressed Storage):** When audio files are transcoded and uploaded to Yoto Cloud, each track is stored by its SHA-256 hash (`yoto:#<sha256>`). If Book A is listened to by multiple profiles, or re-accessed after months, StoryDeck never re-transcodes or re-uploads audio bytes. Yoto Cloud's S3 stores exactly one copy of each audio block.
-* **Per-Profile Playlist Isolation:** Even though audio is shared, each profile maintains its own playlist IDs in Yoto Cloud. This isolates playback progress and bookmarks so siblings reading the same title do not overwrite each other's reading position.
-* **Automated LRU Cache Pruner (`prune_evicted_profile_playlists()`):** Enforces `offline_retention_limit` (default: 8 books per profile). When a child starts a 9th book, the pruner deletes the oldest evicted playlist from Yoto Cloud while protecting active whole series atomically.
+* **Per-Profile Playlist Isolation:** Even though audio is shared, each profile maintains its own playlist IDs in Yoto Cloud. This isolates playback progress and bookmarks so listener reading the same title do not overwrite each other's reading position.
+* **Automated LRU Cache Pruner (`prune_evicted_profile_playlists()`):** Enforces `offline_retention_limit` (default: 8 books per profile). When a listener starts a 9th book, the pruner deletes the oldest evicted playlist from Yoto Cloud while protecting active whole series atomically.
 
 ### 4.2 Playback & MYO Card Workflows
 
 | Mode | Playback Trigger | Yoto Player Caching Behavior | Ideal Use Case |
 | :--- | :--- | :--- | :--- |
-| **Multi-Playlist Fleet (Default)** | Touch Controller, Tablet Kiosk, or Parent Portal | **100% Flash Retained.** Plays instantly from hardware flash storage without downloading. | Daily home listening, offline travel, road trips, car rides. |
-| **Dedicated MYO Cards** | Physical plastic card inserted into Yoto Player | **100% Flash Retained.** Linked once via the official Yoto app to the book's Yoto Cloud playlist. | Child's favorite books or whole series kept on dedicated cards. |
+| **Multi-Playlist Fleet (Default)** | Touch Controller, Tablet Kiosk, or Web Portal | **100% Flash Retained.** Plays instantly from hardware flash storage without downloading. | Daily home listening, offline travel, road trips, car rides. |
+| **Dedicated MYO Cards** | Physical plastic card inserted into Yoto Player | **100% Flash Retained.** Linked once via the official Yoto app to the book's Yoto Cloud playlist. | Listener's favorite books or whole series kept on dedicated cards. |
 | **Magic Profile Card (`primary_card_id`)** | Single plastic card inserted into Yoto Player | **Dynamic In-Place Overwrite.** Repointed using cached SHA-256 hashes in <1s. Requires 1 Wi-Fi sync after swapping before traveling offline. | Families with limited blank MYO cards wanting 1 "daily driver" card. |
 
 ### 4.3 Offline Sub-Modes & Packing Engine

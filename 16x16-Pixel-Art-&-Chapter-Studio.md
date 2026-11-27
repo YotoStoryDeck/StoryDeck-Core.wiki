@@ -11,7 +11,7 @@ When searching for chapter artwork via **`GET /api/admin/icons/search?q=<term>`*
 1. **Tier 0 — Existing Household Yoto Library:** Searches your household's existing Yoto MYO/retail card icons so familiar icons are reused automatically without duplicate downloads or API calls.
 2. **Tier 1 — Community Icon Library (`yotoicons.com`):** Real-time community pixel art search requiring **zero API keys**.
 3. **Tier 2 — Tinker Icons (`api.tinker.audio`):** Optional developer integration when `TINKER_API_KEY` is configured under **Admin → Settings → Tinker Icons**.
-4. **Tier 3 — AI Chapter Art Synthesis (`core/ai_service.py`):** Optional on-demand kid-safe generation using **OpenRouter**, **Google Gemini**, or **Anthropic Claude** (`AI_CHAPTER_ART_ENABLED=true`). Strict child-safety negative prompting prevents scary or inappropriate imagery, and parents retain manual override control.
+4. **Tier 3 — AI Chapter Art Synthesis (`core/ai_service.py`):** Optional on-demand curated generation using **OpenRouter**, **Google Gemini**, or **Anthropic Claude** (`AI_CHAPTER_ART_ENABLED=true`). Strict listener-safety negative prompting prevents scary or inappropriate imagery, and admins retain manual override control.
 
 ---
 

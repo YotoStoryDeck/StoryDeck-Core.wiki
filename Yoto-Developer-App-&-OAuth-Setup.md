@@ -42,7 +42,7 @@ When creating an app on [dashboard.yoto.dev](https://dashboard.yoto.dev), choose
 
 ## 📋 3. Step-by-Step: Creating Your Yoto App (dashboard.yoto.dev)
 
-1. Navigate to **[dashboard.yoto.dev](https://dashboard.yoto.dev)** and sign in with the primary Yoto parent account managing your household players.
+1. Navigate to **[dashboard.yoto.dev](https://dashboard.yoto.dev)** and sign in with the primary Yoto admin account managing your household players.
 2. Click **Create Application**.
 3. Choose **Public Client**.
 4. Set the **Application Name** (e.g., `StoryDeck Core Hub`).
@@ -109,7 +109,7 @@ Once your application is created on `dashboard.yoto.dev`:
 5. Click **🔗 Connect Yoto (OAuth)**:
    - If accessing Core over HTTPS or `http://127.0.0.1:5055`, Yoto redirects directly to `/s/yoto-callback` and completes the handshake automatically.
    - If accessing Core over plain HTTP via a LAN IP, Core uses `http://127.0.0.1:8787/callback`. After approving on Yoto, your browser will show an unreached `127.0.0.1:8787` page — copy the full URL from the address bar (e.g. `http://127.0.0.1:8787/callback?code=...&state=...`), paste it into the Core fallback prompt, and click **Complete Login**.
-6. StoryDeck Core exchanges the authorization code for a persistent `refresh_token`, saves it to SQLite `system_settings` (`yoto_refresh_token`), immediately starts its embedded MQTT listener, and unlocks the Mobile Parent Portal (`/`).
+6. StoryDeck Core exchanges the authorization code for a persistent `refresh_token`, saves it to SQLite `system_settings` (`yoto_refresh_token`), immediately starts its embedded MQTT listener, and unlocks the Mobile Web Portal (`/`).
 
 > [!NOTE]
 > **Single-Use Refresh Token Rotation & Lockout Protection:**  

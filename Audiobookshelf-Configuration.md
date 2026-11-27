@@ -1,6 +1,6 @@
 # Audiobookshelf Configuration Guide
 
-This guide explains how to connect your self-hosted **[Audiobookshelf (ABS)](https://www.audiobookshelf.org/)** server to **StoryDeck Core** so parents can scope audiobooks per child profile, stream MP3s to physical Yoto players, and synchronize listening progress bi-directionally.
+This guide explains how to connect your self-hosted **[Audiobookshelf (ABS)](https://www.audiobookshelf.org/)** server to **StoryDeck Core** so admins can scope audiobooks per Listener Profile, stream MP3s to physical Yoto players, and synchronize listening progress bi-directionally.
 
 ---
 
@@ -42,14 +42,14 @@ When creating or updating a Profile (`PUT /api/admin/profiles/<profile_id>`):
    - Changing or clearing a profile's `abs_username` (or deleting the profile) automatically revokes the old `StoryDeck Profile [<profile_id>]` API key on Audiobookshelf (`ABSClient.revoke_profile_api_key()`).
 2. **Custom Profile API Key Override (Optional):** You can also paste an explicit per-profile `abs_api_key` or override `abs_library_id` if desired.
 3. **Tag Filtering (`abs_tag` & `abs_default_children_tags`):**
-   - Configure default household profile tags (e.g., `Children`, configurable in **Settings → Audiobookshelf Tags** or via **One-Stop Matrix Tagging** `POST /api/admin/abs/item-tags`).
+   - Configure default household profile tags (e.g., `Listener`, configurable in **Settings → Audiobookshelf Tags** or via **One-Stop Matrix Tagging** `POST /api/admin/abs/item-tags`).
    - Optionally restrict a profile further with a personal `abs_tag` (e.g., `alex-reads`).
 
 ---
 
 ## 🎧 3. Household User ABS Account Linking, Lifecycle & Target Player Override (Schema v15)
 
-In addition to child/listener Profiles, **adult and registered household user accounts (`admin_users`)** can link their own personal Audiobookshelf account so parents can play their own audiobooks on any Yoto player in the house while keeping their personal listening progress separate from child profiles:
+In addition to listener/listener Profiles, **adult and registered household user accounts (`admin_users`)** can link their own personal Audiobookshelf account so admins can play their own audiobooks on any Yoto player in the house while keeping their personal listening progress separate from Listener Profiles:
 
 ### 3-Step User ABS Linking & Key Lifecycle
 1. **Auto-Link or Manual Link (`POST /api/auth/abs/auto-match` / `POST /api/auth/abs/verify`):**
@@ -62,15 +62,15 @@ In addition to child/listener Profiles, **adult and registered household user ac
    - Clicking **`Unlink`** (`POST /api/auth/abs/unlink`) or **`🔄 Recreate Key`** (`POST /api/auth/abs/auto-match`) extracts the exact `keyId` UUID directly from the stored ABS API key's JWT payload (`ABSClient.extract_api_key_id_from_jwt()`) and issues `DELETE /api/api-keys/<keyId>` on Audiobookshelf (plus a sweep of `GET /api/api-keys` for any matching `StoryDeck Core (<username>)` key), while never deleting Core's own Master API key.
    - During **`🔄 Recreate Key`**, the new key is minted **first** and the old key is deleted immediately **after** the new key is confirmed, so a failed call (such as `403 Forbidden` on a `root` user with a standard `admin` master key) never destroys an existing working key.
 4. **Registered Guests vs. Unregistered LAN Guests (`user_<uid>` vs. `guest_stream`):**
-   - **Signed-in users (`admin`, `member`, and registered `guest` accounts with `is_lan_guest == false`)** automatically receive their own dedicated **Personal User Card** (`slot_id = "user_<user_id>"`, `kind = "user_primary"`, nicknamed `<Name>'s Card`) when playing via their personal ABS account (`use_user_abs`) or from the `All Books` view—preserving their physical `yoto_card_id` in place and caching offline track SHAs in `cache_user_<uid>_<book>` without touching any child's Profile Card.
-   - **Unregistered Trusted LAN / Sitter guests (`is_lan_guest == true`)** never create a user account or a persistent card in the Cards inventory; their playback uses a single ephemeral `guest_stream` streaming playlist slot authenticated with StoryDeck Core's Master ABS API key.
+   - **Signed-in users (`admin`, `member`, and registered `guest` accounts with `is_lan_guest == false`)** automatically receive their own dedicated **Personal User Card** (`slot_id = "user_<user_id>"`, `kind = "user_primary"`, nicknamed `<Name>'s Card`) when playing via their personal ABS account (`use_user_abs`) or from the `All Books` view—preserving their physical `yoto_card_id` in place and caching offline track SHAs in `cache_user_<uid>_<book>` without touching any listener's Profile Card.
+   - **Unregistered Trusted LAN Guest guests (`is_lan_guest == true`)** never create a user account or a persistent card in the Cards inventory; their playback uses a single ephemeral `guest_stream` streaming playlist slot authenticated with StoryDeck Core's Master ABS API key.
    - **Automatic Master-Key Fallback (`_invalid_user_tokens`):** If a user's scoped `abs_api_key` is absent, expired, or restricted (such as a `root` ABS account when Core's Master key is a standard `admin`), `ABSClient.get_item()` and `ABSClient.get_media_progress()` automatically fall back to the Master ABS API key (`/api/items/<id>?expanded=1` and `/api/users/<abs_user_id>`) and cache the rejected token in `_invalid_user_tokens` so playback and chapter progress suggestions continue seamlessly without repeated `401` warnings.
 
 ---
 
 ## 🔄 4. Bi-Directional Listening Progress Synchronization
 
-- **ABS → StoryDeck Core (Recent Shelf & Rotation):** During catalog pulls and scheduled refreshes (`core/scheduler.py`), StoryDeck Core queries each profile's `abs_username` progress (`/api/users/<uid>` -> `mediaProgress.lastUpdate`) and merges it into SQLite `media_playback_history`—keeping the Touch/Kiosk **Recently Played** tier and Parent Portal **Continue Listening** shelf in sync with mobile ABS listening.
+- **ABS → StoryDeck Core (Recent Shelf & Rotation):** During catalog pulls and scheduled refreshes (`core/scheduler.py`), StoryDeck Core queries each profile's `abs_username` progress (`/api/users/<uid>` -> `mediaProgress.lastUpdate`) and merges it into SQLite `media_playback_history`—keeping the Touch/Kiosk **Recently Played** tier and Web Portal **Continue Listening** shelf in sync with mobile ABS listening.
 - **StoryDeck Core → ABS (Live Streaming Progress):** As physical Yoto players stream chapters over `/s/audio/<slot_id>/<track_idx>`, `PlaybackManager` (`core/bridge/playback.py`) resolves the slot's `owner_profile_id` (supporting both `profile_id` and `user:<user_id>` for personal adult ABS playback), computes elapsed book time from byte ranges, and syncs `currentTime` and `timeListened` back to that profile's or user's Audiobookshelf account (unless **Own Place** is enabled on the card slot).
 
 ---
@@ -78,5 +78,5 @@ In addition to child/listener Profiles, **adult and registered household user ac
 ## 📚 5. Metadata & Series Best Practices
 
 - **Authoritative Series Split:** Audiobookshelf serves as the **single source of truth** for audiobook series (`series` and `sequence` fields). Core rejects manual series edits targeting ABS items (`400 Bad Request`) so rescans never conflict with ABS metadata; use Core's **Series Override** modal exclusively for unsequenced Yoto cards (`type IN ('yoto', 'yoto_myo')`).
-- **Embedded Chapter Markers:** M4B files with clean ID3/MP4 chapters translate directly into navigable tracks on Touch, Parent Portal, and physical Yoto players.
+- **Embedded Chapter Markers:** M4B files with clean ID3/MP4 chapters translate directly into navigable tracks on Touch, Web Portal, and physical Yoto players.
 - **High-Contrast Covers:** Clear artwork in Audiobookshelf produces crisp 160×254 Touch covers and 16×16 Yoto LED pixel icons.

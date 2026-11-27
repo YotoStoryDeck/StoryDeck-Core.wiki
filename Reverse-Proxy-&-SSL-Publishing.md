@@ -13,7 +13,7 @@ StoryDeck Core separates routes into two distinct security zones on TCP port `50
 | Zone | URL Prefixes | Public Access Needed? | Purpose |
 | :--- | :--- | :---: | :--- |
 | **Public Media & OAuth Zone** | `/s/health`, `/s/stream/*`, `/s/audio/*`, `/s/icon/*`, `/s/yoto-callback` | **Yes (No auth gate on `/s/*`)** | Yoto Player audio streaming, LED pixel icons, proxy health probe, and OAuth browser callback landing. |
-| **Private Portal & Admin Zone** | `/`, `/admin`, `/kiosk/`, `/api/*` | **Keep LAN / VPN / SSO Restricted** | Parent Portal, Web Admin, child profile curation, OTA firmware binary downloads, and API tokens. |
+| **Private Portal & Admin Zone** | `/`, `/admin`, `/kiosk/`, `/api/*` | **Keep LAN / VPN / SSO Restricted** | Web Portal, Web Admin, Listener Profile curation, OTA firmware binary downloads, and API tokens. |
 
 > [!IMPORTANT]
 > Never leave `/admin` or unauthenticated `/api/*` endpoints publicly accessible on the open internet. Always gate non-`/s/*` paths behind your VPN, reverse proxy Access Policy / Authentik SSO, or strong Admin credentials.
@@ -78,7 +78,7 @@ location /admin {
 
 > [!CAUTION]
 > **Hairpin NAT, `TRUSTED_PROXIES` & `X-Forwarded-For` Pitfalls:**
-> 1. StoryDeck Core's Trusted LAN Sitter check (`get_effective_client_ip()`) and reverse-proxy SSO (`X-authentik-username`, `X-Forwarded-User`) inspect `X-Forwarded-For` **only** when the TCP peer IP is inside `TRUSTED_PROXIES`. Ensure your reverse proxy's Docker or LAN IP is listed in Core's `.env` `TRUSTED_PROXIES`.
+> 1. StoryDeck Core's Trusted LAN Listener check (`get_effective_client_ip()`) and reverse-proxy SSO (`X-authentik-username`, `X-Forwarded-User`) inspect `X-Forwarded-For` **only** when the TCP peer IP is inside `TRUSTED_PROXIES`. Ensure your reverse proxy's Docker or LAN IP is listed in Core's `.env` `TRUSTED_PROXIES`.
 > 2. If you restrict `/` or `/api/` by IP in NGINX while browsing your public domain from inside home Wi-Fi, Hairpin NAT or Docker container bridges may make your browser appear as your router gateway or Docker bridge IP—always include `<docker-bridge-cidr>` if applying IP allowlists on `/api/`.
 
 ---
@@ -87,5 +87,5 @@ location /admin {
 
 Once HTTPS is live and `https://storydeck.yourdomain.com/s/health` returns HTTP `200 OK`:
 1. StoryDeck Core automatically derives public `/s/audio/...` stream URLs directly from the incoming request URL (`request.host_url` in `routes/bridge.py`), honoring your reverse proxy's `Host` and `X-Forwarded-Proto: https` headers — no separate `PUBLIC_URL` environment variable is required.
-2. Open the Parent Portal via your HTTPS domain (`https://storydeck.yourdomain.com/`) when assigning cards, and add `https://storydeck.yourdomain.com/s/yoto-callback` to **Allowed Callback URLs** in your **[Yoto Developer App](Yoto-Developer-App-&-OAuth-Setup)** so browser OAuth handshakes complete seamlessly!
+2. Open the Web Portal via your HTTPS domain (`https://storydeck.yourdomain.com/`) when assigning cards, and add `https://storydeck.yourdomain.com/s/yoto-callback` to **Allowed Callback URLs** in your **[Yoto Developer App](Yoto-Developer-App-&-OAuth-Setup)** so browser OAuth handshakes complete seamlessly!
 3. For step-by-step **Authentik**, **Authelia**, and **Cloudflare Access** SSO configuration (both ForwardAuth and OIDC Auto-Discovery), see **[SSO & Identity Providers](SSO-and-Identity-Providers)**.

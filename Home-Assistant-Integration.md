@@ -21,9 +21,9 @@ StoryDeck Core does **not** re-export Yoto hardware `media_player` entities or r
 1. **StoryDeck Touch Hardware Appliances:**
    - Online/offline status, Wi-Fi RSSI, and IP address of physical 4.3" bedside touchscreens.
    - Screen backlight state / sleep status.
-   - Active paired child profile on that physical touchscreen.
-2. **Child Profile & Curation States:**
-   - Active child profile selector (`select.storydeck_active_profile`).
+   - Active paired Listener Profile on that physical touchscreen.
+2. **Listener Profile & Curation States:**
+   - Active Listener Profile selector (`select.storydeck_active_profile`).
    - Profile bedtime lock toggle (`switch.storydeck_<profile>_bedtime_lock`).
    - Profile-assigned player binding (`select.storydeck_<profile>_target_player`).
 3. **Smart Network Proximity & Travel Presence:**
@@ -74,8 +74,8 @@ flowchart TD
 | **Yoto Hardware Sensors** | `yoto_ha` | `sensor.yoto_<player>_battery`, `temperature` | Hardware battery level, charging state, room temperature, nightlight color. |
 | **StoryDeck Touch Appliance** | **StoryDeck Core** | `binary_sensor.storydeck_touch_<device>_status` | Device connectivity of the bedside Waveshare ESP32 touch appliance. |
 | **Bedside Display Backlight** | **StoryDeck Core** | `switch.storydeck_touch_<device>_screen` | Turn bedside touch screen display off/on for sleeping. |
-| **Active Bedside Profile** | **StoryDeck Core** | `select.storydeck_touch_<device>_active_profile` | View or switch which child's library is currently loaded on the bedside touch. |
-| **Bedtime Profile Lockout** | **StoryDeck Core** | `switch.storydeck_profile_<child>_bedtime_lock` | Software lockout gate preventing child from starting new audio after curfew. |
+| **Active Bedside Profile** | **StoryDeck Core** | `select.storydeck_touch_<device>_active_profile` | View or switch which listener's library is currently loaded on the bedside touch. |
+| **Bedtime Profile Lockout** | **StoryDeck Core** | `switch.storydeck_profile_<listener>_bedtime_lock` | Software lockout gate preventing listener from starting new audio after curfew. |
 | **Network Proximity / Travel** | **StoryDeck Core** | `binary_sensor.storydeck_<player>_is_home` | Subnet-aware travel presence (`on` = home, `off` = away). |
 | **Bedtime Sleep Timer** | **StoryDeck Core** | `number.storydeck_<player>_sleep_timer` | Timer countdown that disarms automatically when traveling to prevent ghost cuts. |
 

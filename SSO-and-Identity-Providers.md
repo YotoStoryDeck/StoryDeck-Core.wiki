@@ -1,12 +1,12 @@
 # SSO & Identity Providers (Authentik, Authelia, Keycloak, Pocket ID & Cloudflare Access)
 
-StoryDeck Core supports Single Sign-On (SSO) through **Reverse-Proxy ForwardAuth** and **OpenID Connect (OIDC) Auto-Discovery**, allowing parents and household members to sign in using **Authentik**, **Authelia**, **Keycloak**, **Pocket ID**, **Cloudflare Access**, or any generic OpenID Connect / reverse-proxy identity provider.
+StoryDeck Core supports Single Sign-On (SSO) through **Reverse-Proxy ForwardAuth** and **OpenID Connect (OIDC) Auto-Discovery**, allowing admins and household members to sign in using **Authentik**, **Authelia**, **Keycloak**, **Pocket ID**, **Cloudflare Access**, or any generic OpenID Connect / reverse-proxy identity provider.
 
 Configure all SSO settings in **Admin Console → Users & Access (`/admin#users`)** under the collapsible **🛡️ SSO & Identity Provider** card.
 
 > [!NOTE]
 > **Unified Household Login (`/login`) & Role-Aware Redirects:**  
-> When SSO or OIDC is active, the primary sign-in page (`/login`, with `/admin/login` kept as an alias) dynamically displays a **Sign in with [Provider]** button alongside local credentials. After authentication, non-admin household accounts (`member` / `guest`) are automatically routed to the Parent Portal (`/`), while `admin` / `super_admin` users are routed to `/admin` when requested (or `/` when signing in for portal access).
+> When SSO or OIDC is active, the primary sign-in page (`/login`, with `/admin/login` kept as an alias) dynamically displays a **Sign in with [Provider]** button alongside local credentials. After authentication, non-admin household accounts (`member` / `guest`) are automatically routed to the Web Portal (`/`), while `admin` / `super_admin` users are routed to `/admin` when requested (or `/` when signing in for portal access).
 
 ---
 
@@ -113,4 +113,4 @@ Under **Universal SSO Identity & Role Policy** in `/admin#users`:
 
 ## 🔗 Related Guides
 - **[Reverse Proxy & SSL Publishing](Reverse-Proxy-&-SSL-Publishing):** Cloudflare Tunnels, NGINX Proxy Manager, and `/s/*` public stream routing.
-- **[Web Admin Portal User Guide](Admin-Portal-User-Guide):** Managing household accounts, Primary Super Admin protection, and Trusted LAN / Sitter access.
+- **[Web Admin Portal User Guide](Admin-Portal-User-Guide):** Managing household accounts, Primary Super Admin protection, and Trusted LAN Guest access.

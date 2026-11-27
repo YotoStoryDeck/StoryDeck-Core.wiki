@@ -64,14 +64,14 @@ Restart the container (`docker compose restart storydeck-core`) to output full H
 
 ---
 
-### 3. Yoto Cloud Returns `401 Unauthorized` / `invalid_grant` or Parent Portal Shows Token Lockout
-* **Symptoms:** Yoto MYO cards or players fail to populate, or the Parent Portal (`http://<core-server-ip>:5055/`) blanks controls with a red **`Yoto API Token Disconnected`** lockout banner (`GET /api/yoto/auth-status` returns `invalid_grant`).
+### 3. Yoto Cloud Returns `401 Unauthorized` / `invalid_grant` or Web Portal Shows Token Lockout
+* **Symptoms:** Yoto MYO cards or players fail to populate, or the Web Portal (`http://<core-server-ip>:5055/`) blanks controls with a red **`Yoto API Token Disconnected`** lockout banner (`GET /api/yoto/auth-status` returns `invalid_grant`).
 * **Causes:**
   - The Yoto single-use OAuth refresh token expired, was rotated externally, or was invalidated by testing with another instance using the same token.
 * **Resolution:**
   1. Open the Web Admin dashboard: `http://<core-server-ip>:5055/admin`.
   2. Navigate to **Settings → Yoto Play Cloud** and click **Connect Yoto (OAuth)** to complete a fresh browser PKCE handshake (Core stores the rotated `refresh_token` safely in SQLite under `_token_lock`).
-  3. Refresh the Parent Portal — controls automatically unlock once `GET /api/yoto/auth-status` reports connected.
+  3. Refresh the Web Portal — controls automatically unlock once `GET /api/yoto/auth-status` reports connected.
 
 ---
 
@@ -105,7 +105,7 @@ Restart the container (`docker compose restart storydeck-core`) to output full H
 * **Symptoms:** Audio stops mid-chapter or fails to buffer cleanly over slow Wi-Fi.
 * **Causes:** Slow upstream storage reads, transient home Wi-Fi drops, or two physical Yoto players streaming the exact same card slot concurrently.
 * **Resolution:**
-  1. In the Parent Portal (`/` → **Cards**), switch that card from `⚡ Streaming` to **`💾 Offline`** (`POST /api/cards/<slot_id>/mode`) so tracks pre-upload to Yoto Cloud and download into the player's flash storage.
+  1. In the Web Portal (`/` → **Cards**), switch that card from `⚡ Streaming` to **`💾 Offline`** (`POST /api/cards/<slot_id>/mode`) so tracks pre-upload to Yoto Cloud and download into the player's flash storage.
   2. Avoid streaming the exact same card slot on two players simultaneously.
 
 ---
@@ -143,13 +143,13 @@ Restart the container (`docker compose restart storydeck-core`) to output full H
   - StoryDeck Core automatically validates `card_id` via `is_valid_yoto_card_id()` in `clients/yoto/playlists.py` (`len(s) == 5 and s.isalnum()`). When a slot is unpaired or only has an internal `slot_id`, Core omits `body.cardId` on `POST /content` so Yoto Cloud mints a new 5-character `cardId`, and immediately saves that returned 5-character `cardId` onto `bridge_slots.yoto_card_id` (including creating an initial streaming playlist when assigning an unpaired slot in `offline` mode).
 
 ### 10. Retail Yoto Card Shows "Playing" in Portal (`0:00 / -0:00`) Without Audio on the Physical Player
-* **Symptoms:** Sending a commercial Yoto card (such as *Harry Potter and the Sorcerer's Stone*, `7gGiV`) to a Yoto Player from the Parent Portal shows `Playing` with `0:00` duration in the UI, even after restarting the server, while the physical Yoto Player remains silent.
+* **Symptoms:** Sending a commercial Yoto card (such as *Harry Potter and the Sorcerer's Stone*, `7gGiV`) to a Yoto Player from the Web Portal shows `Playing` with `0:00` duration in the UI, even after restarting the server, while the physical Yoto Player remains silent.
 * **Causes:**
   - Many multi-chapter commercial Yoto cards use **3-digit chapter/track keys** (`"001"`, `"002"`, ..., `"018"`) rather than 2-digit keys (`"01"`).
   - If a start command dispatches `"chapterKey": "01", "trackKey": "01"` to a 3-digit card, the Yoto Player loads the card ID and emits a retained MQTT `EventPatch` with `playbackStatus: "playing"`, `trackLength: 0`, and `position: 0`, then stalls because key `"01"` does not exist in the card manifest.
 * **Resolution:**
   - `POST /api/player/play` (`routes/portal_api.py`) now inspects `yoto_client.get_card_detail(card_id)` to extract the card's exact `chapterKey` and `trackKey` (`"001"`, `"002"`, etc.) before dispatching `mqtt.play()`, and `prev`/`next` chapter skip (`core/player_service.py`) preserves the card's key zero-padding width.
-  - Additionally, `get_live_players_map()` guards against `trackLength == 0` and `position == 0` when no HTTP stream is active, and the Parent Portal displays a **`⏳ Waiting for Yoto Player confirmation...`** overlay over the cover art until active playback is confirmed.
+  - Additionally, `get_live_players_map()` guards against `trackLength == 0` and `position == 0` when no HTTP stream is active, and the Web Portal displays a **`⏳ Waiting for Yoto Player confirmation...`** overlay over the cover art until active playback is confirmed.
 
 ---
 
@@ -158,17 +158,17 @@ Restart the container (`docker compose restart storydeck-core`) to output full H
 #### Q: Do I need both StoryDeck Core and a separate Yoto-Audiobookshelf-Bridge container?
 **A:** **No — StoryDeck Core integrates the entire streaming, offline upload, and MQTT engine natively** inside `core/bridge/`. Core handles on-the-fly `ffmpeg` MP3 transcoding (`/s/audio/...`), silence-snapped chapter cuts (`QuietSpots`), offline cloud playlist uploads with series-aware LRU pruning, embedded Yoto MQTT telemetry (`YotoMqttBridge`), and bi-directional Audiobookshelf progress sync directly inside one container.
 
-#### Q: Why do my audiobooks play instantly without downloading when switching on the Tablet Kiosk or Parent Portal, but re-download if I reuse the same single physical MYO card?
+#### Q: Why do my audiobooks play instantly without downloading when switching on the Tablet Kiosk or Web Portal, but re-download if I reuse the same single physical MYO card?
 **A:** **Yoto Player hardware indexes its 16GB–32GB internal flash memory by `cardId`**.
-- When you use the default **Multi-Playlist Fleet** (via Touch Controller, Tablet Kiosk, or Parent Portal), StoryDeck Core maintains distinct Yoto Cloud playlist IDs for each book retained in your profile cache (up to your `offline_retention_limit`, default: 8 books). When you switch books, the player's internal flash storage already contains the audio for that book's playlist ID, so it plays instantly with **0 seconds Wi-Fi download**.
+- When you use the default **Multi-Playlist Fleet** (via Touch Controller, Tablet Kiosk, or Web Portal), StoryDeck Core maintains distinct Yoto Cloud playlist IDs for each book retained in your profile cache (up to your `offline_retention_limit`, default: 8 books). When you switch books, the player's internal flash storage already contains the audio for that book's playlist ID, so it plays instantly with **0 seconds Wi-Fi download**.
 - When you use a single physical plastic card as a **Magic Profile Card (`primary_card_id`)**, StoryDeck rewrites that single playlist ID in place on Yoto Cloud to point to the new book. Because the physical player detects the playlist content for that `cardId` has changed, it purges its local cache for that card and must re-download the audio over Wi-Fi.
 - **Best Practice:** For road trips or offline travel, keep books on distinct playlists (or dedicate individual physical MYO cards to favorite series/books). If using a single Magic Profile Card, make sure to pop the card into the player on Wi-Fi for 2–3 minutes after switching books so it finishes downloading before heading out.
 
 #### Q: Can StoryDeck Touch hardware run without StoryDeck Core running on a server?
 **A:** Yes! StoryDeck Touch firmware features **Dual-Mode Operation**:
 - **Standalone Mode (Direct-to-Cloud):** If you don't run a home server or take the unit to a grandparent's home, the ESP32-S3 connects directly to Yoto Cloud APIs over Wi-Fi. It displays your official card library and controls playback with zero local server requirements.
-- **StoryDeck Core Mode (Managed Homelab):** Pairing with a local Core server unlocks Audiobookshelf streaming, multi-child profiles, custom pixel art, and network proximity protections.
-- You can switch between Standalone and Core modes at any time in the on-screen Grown-Ups menu (hold the gear icon for 2.5s) without reflashing.
+- **StoryDeck Core Mode (Managed Homelab):** Pairing with a local Core server unlocks Audiobookshelf streaming, multi-listener profiles, custom pixel art, and network proximity protections.
+- You can switch between Standalone and Core modes at any time in the on-screen Listener menu (hold the gear icon for 2.5s) without reflashing.
 
 #### Q: Can I run the Touch screen in a web browser without ESP32 hardware?
 **A:** Yes! StoryDeck Core includes a built-in touch web companion at `http://<core-ip>:5055/kiosk/` that can run on any iPad, Android tablet, wall display, or desktop browser.

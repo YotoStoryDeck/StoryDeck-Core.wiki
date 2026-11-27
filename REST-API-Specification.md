@@ -13,9 +13,9 @@ StoryDeck Core utilizes a layered Role-Based Access Control (RBAC) and device au
    - Accepted formats: `X-Api-Key: <key>`, `Authorization: Bearer <key>`, or `?apikey=<key>` (`GET`).
 2. **ESP32 / Kiosk Rotating JWT (`get_current_device()`):**
    - Paired hardware appliances authenticate with `Authorization: Bearer <device_jwt>` (24h access + 30d refresh tokens with instant `token_version` revocation).
-3. **Web Session Cookies (`admin` vs `member` & Trusted LAN Sitter):**
+3. **Web Session Cookies (`admin` vs `member` & Trusted LAN Guest):**
    - `@require_admin` (`admin` role required; never permits LAN guest bypass) protects `/admin` and `/api/admin/*`.
-   - `@require_auth` (`admin`, `member`, or private RFC1918 LAN guest when `lan_sitter_access_enabled` is true) protects `/` Parent Portal endpoints.
+   - `@require_auth` (`admin`, `member`, or private RFC1918 LAN guest when `lan_sitter_access_enabled` is true) protects `/` Web Portal endpoints.
 4. **Reverse-Proxy SSO (`TRUSTED_PROXIES`):**
    - Honors `X-authentik-username`, `X-Forwarded-User`, `Remote-User`, and `Cf-Access-Authenticated-User-Email` exclusively from configured proxy CIDRs.
 
@@ -26,18 +26,18 @@ StoryDeck Core utilizes a layered Role-Based Access Control (RBAC) and device au
 | Domain / Category | Method | Route Path | Auth Required | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | **Microcontroller Client** | `GET` | `/health` | Public | Core health check and active feature flags (`abs_enabled`, `yoto_enabled`, `ai_chapter_art`). |
-| | `GET` | `/api/profiles` | Public / Device | Lists child profiles with avatars, monograms, and assigned player IDs. |
+| | `GET` | `/api/profiles` | Public / Device | Lists Listener Profiles with avatars, monograms, and assigned player IDs. |
 | | `GET` | `/api/kids/<child_name>/abs` | Device JWT / Admin | Scoped Audiobookshelf catalog with series clustering, `series_cover`, and 6-phase rotation (also accepts `__all__` for Standalone Player mode). |
 | | `GET` | `/api/kids/<child_name>/yoto` | Device JWT / Admin | Curated Yoto Cloud cards & MYO playlists including manual `media_series_overrides` (also accepts `__all__` for Standalone Player mode). |
 | | `GET` | `/api/kids/<child_name>/catalog` | Device JWT / Admin | Additive single-request Tablet Kiosk endpoint returning combined `{"abs": [...], "yoto": [...]}` (`__all__` scopes to household + `device_id` playback history; ESP32 Touch continues using `/abs` & `/yoto`). |
 | | `GET` | `/api/media/<media_id>/tracks` | Device JWT / Admin | Sanitized chapter/track breakdown and 16×16 pixel icon URLs for displays. |
 | | `POST` | `/api/devices/register`, `/api/device/register` | Public / Device | Device self-announcement, quarantine gate (`202`), token pair issue (`200`), and `boot_state` (`verified` / `rolled_back`) reporting. |
 | | `POST` | `/api/device/auth/refresh` | Refresh Token | Exchanges a valid 30-day refresh token for a fresh 24-hour device JWT. |
-| | `GET` | `/api/device/config` | Public / Device | Returns assigned default profile, parent PIN, player lock, exclusion flags, and `ota` status block. |
-| | `PUT,POST` | `/api/device/settings` | Public / Device | Bi-directional persistence of Parent PIN, player lock, profile assignment, and JSON settings. |
+| | `GET` | `/api/device/config` | Public / Device | Returns assigned default profile, admin PIN, player lock, exclusion flags, and `ota` status block. |
+| | `PUT,POST` | `/api/device/settings` | Public / Device | Bi-directional persistence of Settings PIN, player lock, profile assignment, and JSON settings. |
 | | `POST` | `/api/play` | Device JWT / Admin | Dispatches playback of an ABS audiobook or Yoto card to the resolved physical Yoto player and records both profile and `device:<id>` history in `media_playback_history`. |
 | | `POST` | `/api/player/control` | Device JWT / Admin | Remote transport commands (`play`, `pause`, `stop`, `next`, `prev`, `back30`, `fwd30`, `seek`, `volume`, `sleep_timer`, `speed`), forwarding optional `minutes`, `position`, and `speed` to `dispatch_player_control()`. |
-| **Media & Parent Portal** | `GET` | `/` | `@require_auth` | Serves the 4-Tab Mobile Parent Portal (`templates/portal.html`). |
+| **Media & Web Portal** | `GET` | `/` | `@require_auth` | Serves the 4-Tab Mobile Web Portal (`templates/portal.html`). |
 | | `GET` | `/api/thumb`, `/api/cover/<item_id>` | Public | Cached thumbnail, direct book cover (`/api/cover/<item_id>`), & custom chapter icon proxy (`type=abs`, `yoto`, `abs_chapter`). |
 | | `GET` | `/favicon.ico` | Public | Site favicon. |
 | **Web Admin, Auth & Users** | `GET` | `/login`, `/admin`, `/admin/setup`, `/admin/login` | Public / SPA | Serves the primary household login view (`/login`), Web Admin SPA dashboard, and onboarding/alias login routes. |
@@ -49,8 +49,8 @@ StoryDeck Core utilizes a layered Role-Based Access Control (RBAC) and device au
 | | `POST` | `/api/auth/abs/auto-match`, `unlink`, `verify` | `@require_auth` | Matches user against ABS by `email` → `username` and auto-mints a scoped API key (`POST /api/api-keys`), immediately unlinks & deletes the old key on ABS, or verifies a custom ABS API key (`GET /api/me`). |
 | | `GET,POST` | `/api/admin/users` | `@require_admin` | Lists or creates household user accounts (`admin`, `member`, `guest`, or `super_admin` roles) with optional SSO or ABS auto-matching. |
 | | `PUT,DELETE` | `/api/admin/users/<user_id>` | `@require_admin` | Updates role/password/display name/ABS link or deletes a user (enforces Primary Super Admin & last-admin protection). |
-| **Profiles Management** | `GET` | `/api/admin/profiles` | `@require_admin` | Returns all household child profile definitions and configurations. |
-| | `PUT,DELETE` | `/api/admin/profiles/<profile_id>` | `@require_admin` | Creates, updates, or deletes a child profile (limits, rollover hour, playback mode, primary card). |
+| **Profiles Management** | `GET` | `/api/admin/profiles` | `@require_admin` | Returns all household Listener Profile definitions and configurations. |
+| | `PUT,DELETE` | `/api/admin/profiles/<profile_id>` | `@require_admin` | Creates, updates, or deletes a Listener Profile (limits, rollover hour, playback mode, primary card). |
 | | `POST` | `/api/admin/profiles/<profile_id>/avatar` | `@require_admin` | Uploads a custom portrait avatar resized for Touch & Admin displays. |
 | | `GET` | `/api/avatar/<profile_id>` | Public | Serves custom avatar portrait or generated colored monogram. |
 | **Catalog, Series & Art Studio** | `GET` | `/api/admin/catalog/matrix` | `@require_admin` | Complete unified catalog matrix with manual series overrides & per-profile states. |
@@ -76,10 +76,10 @@ StoryDeck Core utilizes a layered Role-Based Access Control (RBAC) and device au
 | | `PUT,DELETE` | `/api/admin/devices/<mac_address>` | `@require_admin` | Updates device approval/profile/player lock/PIN or deletes device registration. |
 | | `GET` | `/api/admin/devices/<mac_address>/ping` | `@require_admin` | Probes live Touch `/heap` reachability over LAN and refreshes `last_seen`. |
 | | `POST` | `/api/admin/devices/<mac_address>/revoke` | `@require_admin` | Increments `token_version` and quarantines device immediately. |
-| | `POST` | `/api/admin/devices/<mac_address>/reset-pin` | `@require_admin` | Resets a device's 4-digit Grown-Ups PIN. |
+| | `POST` | `/api/admin/devices/<mac_address>/reset-pin` | `@require_admin` | Resets a device's 4-digit Settings Menu PIN. |
 | | `POST` | `/api/admin/devices/prune` | `@require_admin` | Removes stale unapproved devices inactive beyond `hours` (default `48`). |
 | | `GET` | `/api/admin/discovery/players`, `abs-users`, `household-match` | `@require_admin` | Discovers Yoto players, ABS users, and computes fuzzy profile matches. |
-| | `POST` | `/api/admin/discovery/auto-import` | `@require_admin` | Provisions matched child profiles in SQLite. |
+| | `POST` | `/api/admin/discovery/auto-import` | `@require_admin` | Provisions matched Listener Profiles in SQLite. |
 | | `GET` | `/api/admin/firmware` | `@require_admin` | Lists cataloged ESP32-S3 firmware releases (`file_exists`, SHA-256, notes). |
 | | `GET,POST,PUT` | `/api/admin/firmware/upstream`, `upstream/download`, `upstream/settings` | `@require_admin` | Checks `YotoStoryDeck/StoryDeck-Touch` GitHub releases, toggles pre-release tracking, and downloads upstream `.bin` assets into Core. |
 | | `POST` | `/api/admin/firmware/upload` | `@require_admin` | Uploads and validates `0xE9` ESP32-S3 `.bin` image into `FIRMWARE_DIR` & `firmware_releases`. |
@@ -95,7 +95,7 @@ StoryDeck Core utilizes a layered Role-Based Access Control (RBAC) and device au
 | | `POST` | `/api/admin/test/abs`, `yoto`, `bridge`, `tinker`, `ai` | `@require_admin` | Executes live connectivity and API validation checks. |
 | | `POST` | `/api/admin/cache/purge` | `@require_admin` | Clears Core's local cover thumbnail disk cache. |
 | | `POST,GET` | `/api/admin/yoto/oauth/start`, `finish`, `/s/yoto-callback` | `@require_admin` / Public | Browser PKCE Yoto Cloud authorization handshake and callback landing. |
-| **Embedded Bridge & Parent Portal** | `GET,HEAD` | `/s/health`, `/s/stream/<slot>`, `/s/audio/<slot>/<idx>` | Public | Bridge health probe and `ffmpeg` HTTP `206` MP3 audio streams with tap-time ABS resume, pause-without-Range resume, 5s `WarmBuffer` warm start, and 2.5s silent MP3 + MQTT chapter auto-jump. |
+| **Embedded Bridge & Web Portal** | `GET,HEAD` | `/s/health`, `/s/stream/<slot>`, `/s/audio/<slot>/<idx>` | Public | Bridge health probe and `ffmpeg` HTTP `206` MP3 audio streams with tap-time ABS resume, pause-without-Range resume, 5s `WarmBuffer` warm start, and 2.5s silent MP3 + MQTT chapter auto-jump. |
 | | `GET` | `/s/icon/<slot>.png`, `/s/icon/<slot>/<idx>.png` | Public | 16×16 Yoto player LED icons with procedural chapter number / progress / pixel-art style rendering (`?style=cover-tr|cover-big|number|progress|random`). |
 | | `GET,POST,PUT,DELETE` | `/api/cards`, `/api/cards/<slot_id>` | `@require_member` | Manage profile primary & Fleet MYO slots, permanent card `nickname`, per-card `series_packing`, and live or persisted offline `transcode` state/error details. |
 | | `GET,POST` | `/api/cards/detect`, `/api/cards/pair` | `@require_member` | Live MQTT physical MYO card detector (Editable MYO / blank `hMkni` vs Locked Retail) and physical card pairing / re-pairing handler. |
@@ -103,5 +103,5 @@ StoryDeck Core utilizes a layered Role-Based Access Control (RBAC) and device au
 | | `GET,POST` | `/api/bridge/chapters/lookup/<item_id>`, `/apply/<item_id>` | `@require_member` | Audible/Audnexus chapter marker lookup (with automatic intro/outro branding strip) and 1-click chapter repair on Audiobookshelf items. |
 | | `GET,POST` | `/api/bridge/transfer/analyse/<card_id>`, `/apply/<card_id>` | `@require_member` | Old MYO Card-to-ABS Viterbi track-duration matcher and live MQTT listening position transfer to Audiobookshelf. |
 | | `GET,DELETE,POST` | `/api/yoto/playlists*`, `/api/yoto/auth-status` | `@require_auth` | Inspects/pins/deletes/prunes Yoto Cloud playlists and monitors live OAuth token health. |
-| | `GET,POST` | `/api/player/devices`, `status/<id>`, `transport`, `play`, `/api/bridge/mqtt/status` | `@require_auth` | Household Yoto player telemetry, Parent Portal transport controls (seek, ±30s, sleep timer, speed, volume clamp), explicit chapter `mark_exact_next`, and embedded MQTT bridge status. |
+| | `GET,POST` | `/api/player/devices`, `status/<id>`, `transport`, `play`, `/api/bridge/mqtt/status` | `@require_auth` | Household Yoto player telemetry, Web Portal transport controls (seek, ±30s, sleep timer, speed, volume clamp), explicit chapter `mark_exact_next`, and embedded MQTT bridge status. |
 | | `GET` | `/api/library/profile/<id>`, `recent/<id>`, `yoto`, `book/<id>/details` | `@require_auth` | Unified ABS + Yoto (`yoto` & `yoto_myo`) portal catalog (`__all__` unrestricted; emits `X-Exclude-Single-Card-Series` header), Continue Listening shelf, household Yoto cards, and book chapter details with user/profile ABS progress lookup (`suggested_chapter`, `current_time`, `has_progress`, `progress_owner`). |

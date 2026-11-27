@@ -107,7 +107,7 @@ docker compose logs -f
 ```
 
 The Core server will be accessible at:
-- Mobile Parent Portal: `http://<server-ip>:5055/`
+- Mobile Web Portal: `http://<server-ip>:5055/`
 - Web Admin Portal: `http://<server-ip>:5055/admin`
 - Tablet Kiosk: `http://<server-ip>:5055/kiosk/`
 - Health Probe: `http://<server-ip>:5055/health`

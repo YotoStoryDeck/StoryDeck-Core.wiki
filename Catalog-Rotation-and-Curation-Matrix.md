@@ -4,37 +4,23 @@ This document provides the definitive architectural specification for the **Stor
 
 ---
 
-## 🏛️ 1. Architectural Philosophy: Profile vs. Device Curation
+## 🏛️ 1. Profile vs. Device Settings
 
-A fundamental architectural question in smart audio environments is: **Does the physical room device or the child profile own library curation and rotation?**
+In **StoryDeck Core**, Listener Profiles and hardware displays have a strict separation of responsibilities:
 
 ```mermaid
 flowchart TD
-    subgraph CoreMode["StoryDeck Core Mode (Managed — Single Source of Truth)"]
-        ProfileConfig["Child Profile Configuration\n(Alex / Sam / Nursery)\n• Curation Matrix (4-State Permissions)\n• catalog_rotation_limit (Touch: 60, Kiosk: 0)\n• catalog_rotation_hour (default: 3:00 AM)\n• hide_physical (True/False)"]
-        ServerEngine["Core Curation & Rotation Pipeline\n(/api/kids/<profile>/catalog)"]
-        TouchClient["Bedside Touch Display / Tablet Kiosk\n• Hardware constraints ONLY (player_lock, PIN, brightness)"]
-
-        ProfileConfig --> ServerEngine
-        ServerEngine -->|"Precomputed 160x254 Catalog JSON"| TouchClient
-    end
-
-    subgraph StandaloneMode["Standalone Mode (Direct-to-Cloud — Zero Server)"]
-        SDCard["MicroSD / Flash (/config/curation.json)\n• Pinned Cards (s_pinned_ids)\n• Physical Tags (s_physical_ids)\n• Local hide_physical flag"]
-        ESP32Local["On-Device ESP32 Catalog Loader\n• Direct HTTPS to api.yotoplay.com\n• Local Web Portal (/settings?tab=curation)"]
-
-        SDCard <--> ESP32Local
-    end
+    ProfileConfig["Listener Profile Settings<br/>(Curation, Daily Rotation, Hide Physical)"] --> ServerEngine["StoryDeck Core Curation Engine"]
+    ServerEngine -->|"Curated Catalog"| TouchClient["Bedside Touch Display / Tablet Kiosk"]
+    HardwareConfig["Hardware Display Settings<br/>(Speaker Lock, Settings PIN, Sleep & Night Clock)"] -.->|"Hardware Behavior Only"| TouchClient
 ```
 
-### The Architectural Rule of Precedence
-1. **In StoryDeck Core Mode (Managed):**
-   * **The Child Profile is the 100% authoritative owner of content curation and rotation.**
-   * When a bedside display or Tablet Kiosk connects to Core, it requests `GET /api/kids/<profile_slug>/catalog`. The Core server computes the library mix, evaluates parent permissions, executes the atomic series cluster rotation, and returns the finished JSON payload.
-   * **Device Settings in Core Mode NEVER override Profile Curation:** Hardware settings configured on the device or under the Core Web Admin *Hardware Displays* tab govern **physical hardware constraints only** (`player_lock` to force audio to a specific bedroom speaker, `parent_pin` for the Grown-Ups gate, display sleep timeout, and night-clock hours). Any rotation hour or card limit controls displayed on a device card in Core are purely fallback defaults for unassigned/quarantined devices; once a display is assigned to a profile, the **Profile's settings unconditionally supersede the device**.
-2. **In Standalone Mode (Direct Yoto Cloud):**
-   * Because there is no Core server, database, or concept of child profiles in Standalone Mode, **Device Curation is the sole curation layer**.
-   * The ESP32 controller stores pinned card IDs and physical ownership flags directly on its MicroSD card (`/sd/config/curation.json`) or internal NVS flash, configured via the device's local web portal (`http://<device-ip>/settings?tab=curation`).
+### Rule of Precedence
+* **The Listener Profile always owns library curation and rotation.** When a bedside Touch display or Tablet Kiosk connects to StoryDeck Core, the server builds that profile's catalog (applying permissions, highlights, series grouping, and daily rotation) and sends the finished list to the screen.
+* **Device settings never override a profile's library.** Settings configured on a display or under **Admin → Hardware Displays** govern physical hardware behavior only—such as locking playback to a specific bedroom speaker, setting the **Settings PIN**, screen sleep timeout, and night-clock hours. Any rotation or card-limit controls shown on an unassigned device act only as fallbacks until that display is assigned to a Listener Profile.
+
+> [!NOTE]
+> **Using a StoryDeck Touch in Standalone Mode?** Standalone Mode (connecting an ESP32 Touch display directly to Yoto Cloud without StoryDeck Core) uses on-device curation instead of Listener Profiles. See the StoryDeck Touch guide: **[Dual-Mode Operation: Core vs. Standalone](https://github.com/YotoStoryDeck/StoryDeck-Touch/wiki/Dual-Mode-Operation-Core-vs-Standalone)**.
 
 ---
 
@@ -52,7 +38,7 @@ The following matrix maps every technical field, database column, API parameter,
 | **Kiosk Catalog Limit** | `kiosk_catalog_limit` | `INTEGER` | `profiles` table | Profile | Maximum items on Tablet Kiosks (default: 0 = Unlimited full library; positive integer caps items). |
 | **Rotation Rollover Hour**| `catalog_rotation_hour` | `INTEGER (0-23)` | `profiles` table | Profile | Wall-clock hour (default: 3 for 3:00 AM) when the daily discovery hash seed rolls over. |
 | **Last Played Timestamp**| `last_played_at` | `DATETIME` | `media_playback_history` table | Profile | Real-time timestamp of last listen; pulls item into Tier 1 (Top 8). |
-| **Manual Yoto Series** | `series`, `series_order` | `TEXT` | `media_series_overrides` table | Yoto Cards | Parent-curated series & decimal sequence override (`is_series_overridden=true`); survives upstream syncs. |
+| **Manual Yoto Series** | `series`, `series_order` | `TEXT` | `media_series_overrides` table | Yoto Cards | Admin-curated series & decimal sequence override (`is_series_overridden=true`); survives upstream syncs. |
 | **Auto Series / Multi-Series** | `series_list`, `series_order` | `JSON / TEXT` | `media_items.raw_metadata` | Global Media | Auto-extracted series memberships (joined with manual overrides in `get_catalog_matrix()`). |
 | **Predetermined Cover**| `series_cover`, `series_cover_id` | `URL String` | Computed on Read | Catalog API | Direct URL of Book #1 cover art; eliminates client-side cover discovery. |
 | **Player Lock** | `lock_player`, `locked_player_id` | `BOOLEAN / TEXT` | `esp32_devices` table | Hardware Device | Forces playback commands to target a specific bedroom Yoto speaker. |
@@ -61,7 +47,7 @@ The following matrix maps every technical field, database column, API parameter,
 
 ## ⚙️ 3. The 6-Phase Order of Operations Pipeline
 
-Whenever a client requests `/api/kids/<profile_slug>/catalog`, StoryDeck Core processes the family audio library through a strict, six-phase pipeline:
+Whenever a bedside display or Tablet Kiosk loads a profile's catalog, StoryDeck Core processes the audio library through a six-phase pipeline:
 
 ```mermaid
 flowchart TD
@@ -99,22 +85,22 @@ flowchart TD
 ---
 
 ### Phase 2: Curation Matrix Evaluation (4-State Access Control)
-Every candidate media item is evaluated against the active Child Profile using the 4-state matrix:
+Every candidate media item is evaluated against the active Listener Profile using the 4-state matrix:
 1. **`exclude` (Highest Priority Suppression):**
-   * If a book is explicitly marked **Exclude** for this child, it is dropped immediately. Tag rules, favorites, and physical ownership cannot override an explicit exclusion.
+   * If a book is explicitly marked **Exclude** for this listener, it is dropped immediately. Tag rules, favorites, and physical ownership cannot override an explicit exclusion.
 2. **`highlight`:**
-   * Explicitly grants access to the child and sets `is_highlight = 1`. Marked with a ⭐ badge and prioritized for Tier 2.
+   * Explicitly grants access to the listener and sets `is_highlight = 1`. Marked with a ⭐ badge and prioritized for Tier 2.
 3. **`allow`:**
-   * Explicitly grants access to the child, bypassing general tag restrictions. The item enters the candidate pool for rotation.
+   * Explicitly grants access to the listener, bypassing general tag restrictions. The item enters the candidate pool for rotation.
 4. **`inherit` (Fallback State):**
    * Access is determined by inheritance:
-     - For Audiobookshelf content: Checks if the item's library tags match the child's allowed ABS tags (e.g. `Children`, `Bedtime`, `Toddler`).
+     - For Audiobookshelf content: Checks if the item's library tags match the listener's allowed ABS tags (e.g. `Listeners`, `Bedtime`, `Toddler`).
      - For Yoto content: Checks global household rules (`include_all` for commercial cards, `include_myo_by_default` for playlists).
 
 ---
 
 ### Phase 3: Physical Suppression Gate (`hide_physical`)
-* Parents who maintain physical cards in bedside binders or wooden displays often want the touchscreen dedicated exclusively to discovering digital-only content.
+* Admins who maintain physical cards in bedside binders or wooden displays often want the touchscreen dedicated exclusively to discovering digital-only content.
 * If the active profile has `hide_physical: true`, any item with `has_physical: true` is dropped before tier allocation.
 
 ---
@@ -122,7 +108,7 @@ Every candidate media item is evaluated against the active Child Profile using t
 ### Phase 4: Tier Partitioning (Recent vs. Highlights vs. Pool)
 Surviving items are partitioned into three functional tiers:
 * **Tier 1 — Recently Played (Sticky Top 8):**
-  - Items with active playback history for this child (`last_played_at`).
+  - Items with active playback history for this listener (`last_played_at`).
   - Sorted in descending reverse-chronological order (most recently heard first).
   - Capped at the 8 most recent titles. (Overflow recent items gracefully drop into Tier 3).
 * **Tier 2 — Sticky Pinned Highlights:**
@@ -135,7 +121,7 @@ Surviving items are partitioned into three functional tiers:
 
 ### Phase 5: Atomic Whole-Series Clustering & Expansion
 > [!IMPORTANT]
-> **The Broken Sequel Problem:** Standard rotation algorithms rotate books individually. In a multi-book series (e.g. *The Chronicles of Narnia* or *Magic Tree House*), individual rotation frequently leaves a child with Book #4 and Book #7 on their display while Books #1, #2, and #3 are rotated out!
+> **The Broken Sequel Problem:** Standard rotation algorithms rotate books individually. In a multi-book series (e.g. *The Chronicles of Narnia* or *Magic Tree House*), individual rotation frequently leaves a listener with Book #4 and Book #7 on their display while Books #1, #2, and #3 are rotated out!
 
 StoryDeck eliminates broken sequels through **Atomic Whole-Series Clustering**:
 1. **Series Grouping:**
@@ -143,7 +129,7 @@ StoryDeck eliminates broken sequels through **Atomic Whole-Series Clustering**:
    - Books belonging to the same series are clustered together and sorted by numerical sequence (`_book_seq_key`: `#1`, `#2`, `#3`...).
 2. **Whole-Series Recursive Pull:**
    - When any book in Tier 1 (Recently Played) or Tier 2 (Pinned Highlights) is added to the final catalog, the engine **automatically pulls all sister books in that series into the catalog alongside it**.
-   - If a child listened to *Harry Potter #3*, Books #1, #2, #4, #5, #6, and #7 are atomically pulled into the catalog so the full series remains accessible.
+   - If a listener listened to *Harry Potter #3*, Books #1, #2, #4, #5, #6, and #7 are atomically pulled into the catalog so the full series remains accessible.
 
 ---
 
@@ -153,7 +139,7 @@ For all remaining unpulled items in Tier 3 (Discovery Pool):
    - Standalone books form single-item clusters (`card:<id>`).
    - Series form whole-series clusters (`series:<name>`). The lowest-sequence unplayed book (typically Book #1) serves as the cluster's representative ID (`rep_id`).
 2. **Deterministic Daily Seed:**
-   - To provide stability throughout a child's day while delivering fresh variety overnight, rotation is deterministic:
+   - To provide stability throughout a listener's day while delivering fresh variety overnight, rotation is deterministic:
      $$\text{Seed} = \text{SHA256}(\text{profile\_key} : \text{YYYY-MM-DD} : \text{rep\_id})$$
    - The hash produces an integer rank from the first 8 hex characters:
      $$\text{Base Rank} = \text{int}(\text{hash}_{0..7}, 16)$$
@@ -170,15 +156,15 @@ For all remaining unpulled items in Tier 3 (Discovery Pool):
 ## 🛠️ 4. Technical Maintenance & Redundancy Notes
 
 ### Why Device-Level Rotation Settings in Core Are Deprecated
-* In early prototypes before multi-child profiles existed, rotation limits were stored at the hardware device level.
-* When Multi-Child Profiles and the Curation Matrix were engineered, rotation limits (`catalog_rotation_limit`) and refresh hours (`catalog_rotation_hour`) were moved to the **Child Profile** (allowing a 4-year-old toddler to have a tight 40-card rotation refreshed at 3:00 AM, while an 8-year-old sibling has a 120-card rotation refreshed at 6:00 AM).
+* In early prototypes before multi-listener profiles existed, rotation limits were stored at the hardware device level.
+* When Listener Profiles and the Curation Matrix were engineered, rotation limits (`catalog_rotation_limit`) and refresh hours (`catalog_rotation_hour`) were moved to the **Listener Profile** (allowing a 4-year-old toddler to have a tight 40-card rotation refreshed at 3:00 AM, while an 8-year-old listener has a 120-card rotation refreshed at 6:00 AM).
 * Any residual rotation inputs in device-level modals are purely fallback defaults; in all active operations, **the Profile configuration takes total precedence**.
 
 ---
 
 ## 🔗 5. Cross-References & Related Documentation
 
-- **[Multi-Child Profiles & Content Curation](Multi-Child-Profiles-&-Curation.md)**: Profile setup, ABS account linking, and child tag assignments.
+- **[Profiles & Curation](Profiles-and-Curation.md)**: Profile setup, ABS account linking, and listener tag assignments.
 - **[Admin Portal User Guide](Admin-Portal-User-Guide.md)**: Step-by-step walkthrough of the Curation Matrix spreadsheet and batch operations.
-- **[REST API Specification](REST-API-Specification.md)**: Endpoints for `POST /api/admin/catalog/refresh/<profile>`, `PUT /api/admin/profiles/<profile>`, `POST /api/admin/media/<id>/series`, and `/api/kids/<profile>/catalog`.
+- **[REST API Specification](REST-API-Specification.md)**: Reference for catalog refresh, profile settings, and series override endpoints.
 - **[Dual-Mode Operation: Core vs Standalone](https://github.com/YotoStoryDeck/StoryDeck-Touch/wiki/Dual-Mode-Operation-Core-vs-Standalone)**: Complete comparison between managed Core and standalone Direct-to-Cloud firmware.

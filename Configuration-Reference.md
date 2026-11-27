@@ -12,6 +12,7 @@ StoryDeck Core follows the twelve-factor configuration pattern. Primary variable
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `PORT` | `5055` | TCP port on which the Flask HTTP daemon listens. |
+| `TZ` | `UTC` | IANA timezone (e.g. `America/New_York`) used for server logs, daily rotation rollover, and Tablet Kiosk clocks (`GET /api/device/config`). |
 | `LOG_LEVEL` | `INFO` | Console log verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`). Use `DEBUG` for verbose route tracing and payload dumps. |
 | `TRUSTED_PROXIES` | `127.0.0.1` | Comma-separated list of trusted upstream reverse-proxy IPs or CIDR blocks (e.g., `127.0.0.1,<docker-bridge-cidr>,<lan-subnet-cidr>`) used to securely resolve client IP addresses from `X-Forwarded-For` and reverse proxy SSO headers. |
 | `APP_VERSION` | *(Empty)* | Optional explicit application version override injected by container CI/CD metadata (`core/version_service.py`). |
@@ -21,7 +22,7 @@ StoryDeck Core follows the twelve-factor configuration pattern. Primary variable
 | :--- | :--- | :--- |
 | `DB_PATH` | `/app/data/broker.db` | Filesystem path to the primary SQLite database (`broker.db`). |
 | `CACHE_DIR` | `/app/cache/thumbnails` | Local directory for storing downscaled cover art, chapter thumbnails, and cached assets. |
-| `AVATARS_DIR` | `/app/data/avatars` | Persistent directory for uploaded child profile avatars and generated bubble monograms. |
+| `AVATARS_DIR` | `/app/data/avatars` | Persistent directory for uploaded Listener Profile avatars and generated bubble monograms. |
 | `CUSTOM_ICONS_DIR` | `/app/data/custom_icons` | Persistent directory for custom/rendered 16×16 chapter icons. |
 | `FIRMWARE_DIR` | `/app/data/firmware` | Persistent directory for cataloged ESP32-S3 `.bin` firmware images used by remote OTA. |
 | `THUMBNAIL_SIZE` | `100` | Square pixel resolution for low-RAM microcontroller thumbnail caching (e.g. 100 for 100×100 JPEG). |
@@ -66,12 +67,12 @@ StoryDeck Core utilizes a modular SQLite database architecture (`broker.db` mana
 
 ### Modular Package Structure:
 - `database/connection.py`: Database connection factory, pragmas, and WAL configuration.
-- `database/schema.py`: 14 relational tables, indexes, and incremental `PRAGMA user_version` migrations (currently **Schema v16**).
-- `database/settings.py`: System credentials, OAuth tokens, preferences, `abs_allow_user_self_service_key_gen`, and Master API Key store.
+- `database/schema.py`: 14 relational tables, indexes, and incremental `PRAGMA user_version` migrations (currently **Schema v17**).
+- `database/settings.py`: System credentials, OAuth tokens, preferences, `abs_allow_user_self_service_key_gen`, `catalog_revision` (for live Touch curation reloads), and Master API Key store.
 - `database/profiles.py`: Multi-user profiles, avatar metadata, auto-minted per-profile `abs_api_key`, rotation settings, and player bindings.
 - `database/media.py`: Cached `media_items`, playback history (`media_playback_history`), and Yoto manual `media_series_overrides`.
 - `database/curation.py`: 6-phase atomic series clustering, physical ownership flags, and deterministic rotation.
-- `database/devices.py`: Hardware registration, quarantine, JWT secrets, parent PIN, and live OTA status tracking.
+- `database/devices.py`: Hardware registration, quarantine, JWT secrets, admin PIN, and live OTA status tracking.
 - `database/firmware.py`: Cataloged ESP32-S3 firmware releases (`firmware_releases`) for remote OTA deployment & rollback.
 - `database/auth.py`: Multi-user 3-tier RBAC (`admin` / `member` / `guest`) authentication, Primary Super Admin protection (`is_super_admin`), immutable SSO binding (`email`, `sso_subject`), Schema v15 user Audiobookshelf account linking (`abs_api_key`, `abs_username`, `abs_user_id`), and PBKDF2-HMAC-SHA256 hashing.
 
