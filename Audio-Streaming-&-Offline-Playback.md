@@ -135,7 +135,9 @@ flowchart TD
    - Uploads book cover art to Yoto's CDN (`POST /media/coverImage/user/me/upload` via `upload_abs_cover_to_yoto()`) and uploads custom or procedural 16×16 chapter icons (`POST /media/displayIcons/user/me/upload` → `yoto:#<mediaId>`, deduplicated in `_UPLOADED_ICON_CACHE` by PNG content digest) so covers and chapter icons display even when the player is away from home Wi-Fi.
    - For split chapters and multi-book tracks (`offline_sync.py` / `bridge_stream.py`), `resolve_source_chapter_idx()` maps each transcoded track's midpoint back to its source Audiobookshelf `chapter_idx` so custom per-chapter pixel art is preserved instead of falling back to the book cover.
 
-> STUBBORN_FACT: Split/multi-book offline and streaming tracks resolve custom chapter artwork via source-chapter midpoint mapping (`resolve_source_chapter_idx()`) because split track indices do not stay 1:1 with raw ABS chapter numbers once long chapters are subdivided or books are chained.
+   > [!NOTE]
+   > Custom chapter artwork stays intact even when long chapters are subdivided or multiple books are chained into a series, because each track maps back to its original Audiobookshelf chapter midpoint.
+
 4. **Dedicated Multi-Playlist Preservation & In-Place Magic Card Support (`BridgeManager.update_profile_primary_card()`):**
    - **Multi-Playlist Mode (Default):** Offline slots assigned to profiles without an explicit physical card keep distinct Yoto Cloud playlist IDs. When switching books, `BridgeManager` archives the old book into `cache_<profile>_<abs_item_id>` while permanently preserving its distinct `yoto_card_id` on Yoto Cloud. The physical Yoto Player's hardware flash cache remains 100% warm for all cached books.
    - **Magic Profile Card (`primary_card_id`):** If a physical plastic card is explicitly bound to a profile (`primary_card_id`), StoryDeck preserves that single 5-character `yoto_card_id` and overwrites its tracks in place via `POST /content` in <1s using pre-uploaded `yoto_sha256` hashes, requiring no re-linking in the Yoto app.

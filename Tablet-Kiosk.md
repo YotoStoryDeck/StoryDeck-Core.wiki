@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="images/storydeck-icon.svg" alt="StoryDeck Logo" width="96" height="96">
+</p>
+
 # Tablet Kiosk & Browser Companion
 
 StoryDeck is not limited to physical ESP32-S3 microcontroller hardware. The **Tablet Kiosk** (`/kiosk/`) brings the exact same child-friendly touchscreen experience to any modern web browser, iPad, Android tablet, or Fire HD tablet—whether used on a nightstand, tabletop, or wall mount.
@@ -187,6 +191,7 @@ While the Tablet Kiosk originated as a browser-side analog of the 800×480 ESP32
 4. **Touch Playback Controls & Library Discovery:**
    - **Pointer-Drag Scrub & `±30s` Skip:** Now Playing supports finger/pointer scrubbing on both the progress bar and volume slider (updating live via `requestAnimationFrame` and dispatching one seek/volume command on release), alongside `-30s` and `+30s` skip buttons.
    - **Server-Enforced Sleep Timers & Two-Tap Restart:** Bedtime sleep timers forward `action: "sleep_timer"` (`minutes`) to Core (`core/player_service.py`) so playback pauses even if the tablet locks; Grown-Ups **Restart Device** uses a non-blocking two-tap confirm instead of modal dialogs.
-   - **Catalog Search & Recently Played:** Includes live client-side search (matching title, author, and series) plus `All` / `ABS` / `Yoto` source filter chips, and populates **Recently Played** from both profile-scoped and player-scoped (`device:<id>`) playback history.
+   - **Catalog Search & Recently Played:** Includes live client-side search (matching title, author, and series) plus `All` / `ABS` / `Yoto` source filter chips (automatically hidden when Audiobookshelf is not configured in Core), and populates **Recently Played** from both profile-scoped and player-scoped (`device:<id>`) playback history.
 
-> STUBBORN_FACT: `/api/kids/<child>/abs` and `/api/kids/<child>/yoto` remain intact and separate for ESP32-S3 Touch firmware to keep microcontroller PSRAM JSON parse buffers small; `/api/kids/<child>/catalog` is strictly an additive endpoint consumed by Tablet Kiosk.
+> [!NOTE]
+> **Full ESP32-S3 Touch Compatibility:** Hardware Touch controllers continue using their dedicated lightweight `/api/kids/<child>/abs` and `/api/kids/<child>/yoto` feeds so microcontroller memory stays small, while Tablet Kiosk uses the additive `/api/kids/<child>/catalog` endpoint.

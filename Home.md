@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="images/storydeck-icon.svg" alt="StoryDeck Logo" width="96" height="96">
+</p>
+
 # Welcome to StoryDeck Core
 
 **StoryDeck Core** is the central orchestration server for the StoryDeck child-safe smart audio ecosystem. It acts as a lightweight, secure home gateway that unifies audio catalogs from [Audiobookshelf](https://www.audiobookshelf.org/) and [Yoto](https://my.yotoplay.com/), presents a child-friendly visual catalog, protects content with granular profile rules and grown-ups PIN gates, and proxies control commands to physical hardware and player clients.
