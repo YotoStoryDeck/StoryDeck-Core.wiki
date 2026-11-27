@@ -169,3 +169,24 @@ For parents and developers previewing the kiosk interface, managing cards, or te
 2. The kiosk renders edge-to-edge in full standalone mode, supporting mouse clicks, scroll wheels, and touch drag events.
 3. Use query presets to test specific form factors (e.g., `?tablet10` for 1280×800 or `?tablet8` for 1024×600).
 4. Fast hot-reload: edits to `storydeck-core/static/kiosk/` CSS and JS take effect upon standard browser refresh (`Ctrl+F5`).
+
+---
+
+## ⚡ 6. Tablet-Native Performance, Touch Controls & Offline Resilience
+
+While the Tablet Kiosk originated as a browser-side analog of the 800×480 ESP32-S3 Touch appliance, its runtime is specifically tuned for iPad, Android, and Fire OS tablet hardware:
+
+1. **Zero External CDN Dependencies:**
+   - Typography (`Fredoka` variable `.woff2`) is self-hosted in `static/kiosk/fonts/fredoka-latin.woff2`, and profile/cover fallbacks use local SVG/monogram assets — preventing stalled first paint on air-gapped or LAN-only tablets.
+2. **In-Place Telemetry & Stale-While-Revalidate Caching:**
+   - **Single-Request Catalog Fetch:** Calls Core's combined `GET /api/kids/<child>/catalog` endpoint (with automatic `/abs` + `/yoto` fallback), preserves fetched track/chapter lists across refreshes, and caches catalogs per profile/device for instant switching with background revalidation.
+   - **Zero 5s DOM Wipes:** Background telemetry polls pause automatically when `document.hidden === true` (`visibilitychange`), and patch only `.nowbar`, `.device-pill`, and `PlayerScreen.tick()` in-place rather than re-rendering the entire cover grid. All cover tiles use `loading="lazy" decoding="async"`.
+3. **Hardware & Viewport Adaptation:**
+   - **Screen Wake Lock & Fullscreen:** Grown-Ups **Display / Dim** includes a `Keep Screen Awake` Wake Lock toggle (`navigator.wakeLock`) and a 1-tap `Enter Fullscreen` / `Exit Fullscreen` toggle for browsers not launched as an installed PWA.
+   - **Edge-to-Edge Safe-Area Sizing:** Uses `100dvh` with `env(safe-area-inset-*)` padding, `touch-action: manipulation`, `overscroll-behavior: contain`, `"orientation": "any"`, responsive CSS Grid cover scaling, stacked `@media (orientation: portrait)` layouts for Now Playing and Detail views, and viewport-scaled 7-segment Night Clock digits (`getDigitHeight()`).
+4. **Touch Playback Controls & Library Discovery:**
+   - **Pointer-Drag Scrub & `±30s` Skip:** Now Playing supports finger/pointer scrubbing on both the progress bar and volume slider (updating live via `requestAnimationFrame` and dispatching one seek/volume command on release), alongside `-30s` and `+30s` skip buttons.
+   - **Server-Enforced Sleep Timers & Two-Tap Restart:** Bedtime sleep timers forward `action: "sleep_timer"` (`minutes`) to Core (`core/player_service.py`) so playback pauses even if the tablet locks; Grown-Ups **Restart Device** uses a non-blocking two-tap confirm instead of modal dialogs.
+   - **Catalog Search & Recently Played:** Includes live client-side search (matching title, author, and series) plus `All` / `ABS` / `Yoto` source filter chips, and populates **Recently Played** from both profile-scoped and player-scoped (`device:<id>`) playback history.
+
+> STUBBORN_FACT: `/api/kids/<child>/abs` and `/api/kids/<child>/yoto` remain intact and separate for ESP32-S3 Touch firmware to keep microcontroller PSRAM JSON parse buffers small; `/api/kids/<child>/catalog` is strictly an additive endpoint consumed by Tablet Kiosk.

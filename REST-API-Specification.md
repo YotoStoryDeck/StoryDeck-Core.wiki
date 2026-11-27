@@ -1,6 +1,6 @@
 # StoryDeck Core REST API Specification
 
-This document provides a comprehensive reference for the **131 HTTP REST API routes** (across 10 modular Flask Blueprints) exposed by **StoryDeck Core** (listening on TCP port `5055`).
+This document provides a comprehensive reference for the HTTP REST API routes (across 15 modular Flask Blueprints under `routes/`) exposed by **StoryDeck Core** (listening on TCP port `5055`).
 
 ---
 
@@ -27,15 +27,16 @@ StoryDeck Core utilizes a layered Role-Based Access Control (RBAC) and device au
 | :--- | :--- | :--- | :--- | :--- |
 | **Microcontroller Client** | `GET` | `/health` | Public | Core health check and active feature flags (`abs_enabled`, `yoto_enabled`, `ai_chapter_art`). |
 | | `GET` | `/api/profiles` | Public / Device | Lists child profiles with avatars, monograms, and assigned player IDs. |
-| | `GET` | `/api/kids/<child_name>/abs` | Device JWT / Admin | Scoped Audiobookshelf catalog with series clustering, `series_cover`, and 6-phase rotation. |
-| | `GET` | `/api/kids/<child_name>/yoto` | Device JWT / Admin | Curated Yoto Cloud cards & MYO playlists including manual `media_series_overrides`. |
+| | `GET` | `/api/kids/<child_name>/abs` | Device JWT / Admin | Scoped Audiobookshelf catalog with series clustering, `series_cover`, and 6-phase rotation (also accepts `__all__` for Standalone Player mode). |
+| | `GET` | `/api/kids/<child_name>/yoto` | Device JWT / Admin | Curated Yoto Cloud cards & MYO playlists including manual `media_series_overrides` (also accepts `__all__` for Standalone Player mode). |
+| | `GET` | `/api/kids/<child_name>/catalog` | Device JWT / Admin | Additive single-request Tablet Kiosk endpoint returning combined `{"abs": [...], "yoto": [...]}` (`__all__` scopes to household + `device_id` playback history; ESP32 Touch continues using `/abs` & `/yoto`). |
 | | `GET` | `/api/media/<media_id>/tracks` | Device JWT / Admin | Sanitized chapter/track breakdown and 16×16 pixel icon URLs for displays. |
 | | `POST` | `/api/devices/register`, `/api/device/register` | Public / Device | Device self-announcement, quarantine gate (`202`), token pair issue (`200`), and `boot_state` (`verified` / `rolled_back`) reporting. |
 | | `POST` | `/api/device/auth/refresh` | Refresh Token | Exchanges a valid 30-day refresh token for a fresh 24-hour device JWT. |
 | | `GET` | `/api/device/config` | Public / Device | Returns assigned default profile, parent PIN, player lock, exclusion flags, and `ota` status block. |
 | | `PUT,POST` | `/api/device/settings` | Public / Device | Bi-directional persistence of Parent PIN, player lock, profile assignment, and JSON settings. |
-| | `POST` | `/api/play` | Device JWT / Admin | Dispatches playback of an ABS audiobook or Yoto card to the resolved physical Yoto player. |
-| | `POST` | `/api/player/control` | Device JWT / Admin | Remote transport commands (`play`, `pause`, `stop`, `next`, `prev`, `seek`, `volume`, `sleep_timer`, `speed`). |
+| | `POST` | `/api/play` | Device JWT / Admin | Dispatches playback of an ABS audiobook or Yoto card to the resolved physical Yoto player and records both profile and `device:<id>` history in `media_playback_history`. |
+| | `POST` | `/api/player/control` | Device JWT / Admin | Remote transport commands (`play`, `pause`, `stop`, `next`, `prev`, `back30`, `fwd30`, `seek`, `volume`, `sleep_timer`, `speed`), forwarding optional `minutes`, `position`, and `speed` to `dispatch_player_control()`. |
 | **Media & Parent Portal** | `GET` | `/` | `@require_auth` | Serves the 4-Tab Mobile Parent Portal (`templates/portal.html`). |
 | | `GET` | `/api/thumb`, `/api/cover/<item_id>` | Public | Cached thumbnail, direct book cover (`/api/cover/<item_id>`), & custom chapter icon proxy (`type=abs`, `yoto`, `abs_chapter`). |
 | | `GET` | `/favicon.ico` | Public | Site favicon. |

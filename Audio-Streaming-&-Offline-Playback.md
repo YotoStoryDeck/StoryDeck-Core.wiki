@@ -4,7 +4,7 @@
 
 ---
 
-## 🎙️ 1. On-the-Fly `ffmpeg` HTTP 206 Streaming, Tap-Time Resume & Pre-Encoded Warm Starts (`core/bridge/streamer.py`, `core/bridge/playback.py`)
+## 🎙️ 1. On-the-Fly `ffmpeg` HTTP 206 Streaming, Tap-Time Resume & Pre-Encoded Warm Starts (`core/bridge/streamer.py`, `core/bridge/playback.py`, `core/bridge/playback_sync.py`)
 
 Physical Yoto Players cannot natively decode M4B, OPUS, FLAC, or OGG files and support at most **100 tracks** per card. StoryDeck Core solves this with zero permanent host audio caching:
 
@@ -63,7 +63,7 @@ When Yoto Cloud OAuth credentials are configured:
 
 ---
 
-## 💾 4. Offline Card Copies, Multi-Playlist Hardware Flash Retention & Series-Aware LRU Pruning (`core/bridge/offline.py`)
+## 💾 4. Offline Card Copies, Multi-Playlist Hardware Flash Retention & Series-Aware LRU Pruning (`core/bridge/offline*.py`)
 
 In addition to live Wi-Fi streaming, StoryDeck Core transcodes books on demand into MP3 tracks and uploads them directly to your Yoto Cloud account so physical Yoto Players download them to internal flash memory (16GB–32GB) for car trips, flights, and outdoor listening without Wi-Fi.
 
@@ -131,8 +131,11 @@ flowchart TD
 2. **Immediate Streaming & Live Hybrid Mixed Playlists (`save_mixed_playlist`):**
    - If an unpaired slot is assigned in an offline mode before it has a 5-character alphanumeric Yoto `cardId`, StoryDeck immediately creates an initial 5-char streaming playlist on Yoto Cloud so playback can begin right away.
    - While background transcoding and upload are running, `OfflineTranscodeManager` publishes a hybrid playlist (`YotoPlaylistMixin.save_mixed_playlist()`) every `LIVE_BATCH = 5` finished tracks or `120s` (skipping updates while the card is actively playing on a Yoto Player) where completed tracks use `yoto:#<sha256>` offline audio and remaining tracks stream from `/s/audio/<slot_id>/<track_idx>`.
-3. **Yoto Cloud Cover & 16×16 Display Icon Upload (`core/bridge/icons.py`):**
-   - Uploads book cover art to Yoto's CDN (`POST /media/coverImage/user/me/upload` via `upload_abs_cover_to_yoto()`) and uploads procedural or custom 16×16 chapter icons (`POST /media/displayIcons/user/me/upload` → `yoto:#<mediaId>`) so covers and chapter icons display even when the player is away from home Wi-Fi.
+3. **Yoto Cloud Cover, Custom Split-Track Icons & 16×16 Display Icon Upload (`core/bridge/icons.py`):**
+   - Uploads book cover art to Yoto's CDN (`POST /media/coverImage/user/me/upload` via `upload_abs_cover_to_yoto()`) and uploads custom or procedural 16×16 chapter icons (`POST /media/displayIcons/user/me/upload` → `yoto:#<mediaId>`, deduplicated in `_UPLOADED_ICON_CACHE` by PNG content digest) so covers and chapter icons display even when the player is away from home Wi-Fi.
+   - For split chapters and multi-book tracks (`offline_sync.py` / `bridge_stream.py`), `resolve_source_chapter_idx()` maps each transcoded track's midpoint back to its source Audiobookshelf `chapter_idx` so custom per-chapter pixel art is preserved instead of falling back to the book cover.
+
+> STUBBORN_FACT: Split/multi-book offline and streaming tracks resolve custom chapter artwork via source-chapter midpoint mapping (`resolve_source_chapter_idx()`) because split track indices do not stay 1:1 with raw ABS chapter numbers once long chapters are subdivided or books are chained.
 4. **Dedicated Multi-Playlist Preservation & In-Place Magic Card Support (`BridgeManager.update_profile_primary_card()`):**
    - **Multi-Playlist Mode (Default):** Offline slots assigned to profiles without an explicit physical card keep distinct Yoto Cloud playlist IDs. When switching books, `BridgeManager` archives the old book into `cache_<profile>_<abs_item_id>` while permanently preserving its distinct `yoto_card_id` on Yoto Cloud. The physical Yoto Player's hardware flash cache remains 100% warm for all cached books.
    - **Magic Profile Card (`primary_card_id`):** If a physical plastic card is explicitly bound to a profile (`primary_card_id`), StoryDeck preserves that single 5-character `yoto_card_id` and overwrites its tracks in place via `POST /content` in <1s using pre-uploaded `yoto_sha256` hashes, requiring no re-linking in the Yoto app.
